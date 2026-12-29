@@ -1,0 +1,247 @@
+{
+  "qualtran_version": "0.7.0",
+  "captured_from": "live unmodified qualtran",
+  "benchmarks": [
+    {
+      "benchmark": "FeMoco_Reiher_DF",
+      "lam_ham_ha": 294.0,
+      "qualtran_reported_qubits": 1039,
+      "qualtran_toff_per_step": 21512,
+      "qualtran_t_extra": 0,
+      "qualtran_rots": 4,
+      "qroam_nodes": [
+        {
+          "path": "/DoubleFactorizationBlockEncoding/OuterPrepareDoubleFactorization",
+          "N": 361,
+          "b": 19,
+          "is_adjoint": false,
+          "mult": 1,
+          "qualtran_lam": 4,
+          "qualtran_toff": 148,
+          "implicit_clean_ancillas": 57
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/OutputIndexedData",
+          "N": 361,
+          "b": 29,
+          "is_adjoint": false,
+          "mult": 1,
+          "qualtran_lam": 4,
+          "qualtran_toff": 178,
+          "implicit_clean_ancillas": 87
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/InnerPrepareDoubleFactorization",
+          "N": 13085,
+          "b": 18,
+          "is_adjoint": false,
+          "mult": 2,
+          "qualtran_lam": 32,
+          "qualtran_toff": 967,
+          "implicit_clean_ancillas": 558
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/Adjoint",
+          "N": 13085,
+          "b": 18,
+          "is_adjoint": true,
+          "mult": 2,
+          "qualtran_lam": 128,
+          "qualtran_toff": 231,
+          "implicit_clean_ancillas": 127
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/ProgRotGateArray",
+          "N": 13085,
+          "b": 864,
+          "is_adjoint": false,
+          "mult": 2,
+          "qualtran_lam": 4,
+          "qualtran_toff": 5864,
+          "implicit_clean_ancillas": 2592
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/Adjoint",
+          "N": 13085,
+          "b": 864,
+          "is_adjoint": true,
+          "mult": 2,
+          "qualtran_lam": 128,
+          "qualtran_toff": 231,
+          "implicit_clean_ancillas": 127
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/Adjoint",
+          "N": 361,
+          "b": 29,
+          "is_adjoint": true,
+          "mult": 1,
+          "qualtran_lam": 16,
+          "qualtran_toff": 39,
+          "implicit_clean_ancillas": 15
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/Adjoint",
+          "N": 361,
+          "b": 19,
+          "is_adjoint": true,
+          "mult": 1,
+          "qualtran_lam": 16,
+          "qualtran_toff": 39,
+          "implicit_clean_ancillas": 15
+        }
+      ]
+    },
+    {
+      "benchmark": "Catalyst_Li_DF",
+      "lam_ham_ha": 375.0,
+      "qualtran_reported_qubits": 1438,
+      "qualtran_toff_per_step": 28519,
+      "qualtran_t_extra": 0,
+      "qualtran_rots": 4,
+      "qroam_nodes": [
+        {
+          "path": "/DoubleFactorizationBlockEncoding/OuterPrepareDoubleFactorization",
+          "N": 395,
+          "b": 19,
+          "is_adjoint": false,
+          "mult": 1,
+          "qualtran_lam": 4,
+          "qualtran_toff": 156,
+          "implicit_clean_ancillas": 57
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/OutputIndexedData",
+          "N": 395,
+          "b": 31,
+          "is_adjoint": false,
+          "mult": 1,
+          "qualtran_lam": 4,
+          "qualtran_toff": 192,
+          "implicit_clean_ancillas": 93
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/InnerPrepareDoubleFactorization",
+          "N": 16961,
+          "b": 19,
+          "is_adjoint": false,
+          "mult": 2,
+          "qualtran_lam": 32,
+          "qualtran_toff": 1120,
+          "implicit_clean_ancillas": 589
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/Adjoint",
+          "N": 16961,
+          "b": 19,
+          "is_adjoint": true,
+          "mult": 2,
+          "qualtran_lam": 128,
+          "qualtran_toff": 261,
+          "implicit_clean_ancillas": 127
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/ProgRotGateArray",
+          "N": 16961,
+          "b": 1216,
+          "is_adjoint": false,
+          "mult": 2,
+          "qualtran_lam": 4,
+          "qualtran_toff": 7889,
+          "implicit_clean_ancillas": 3648
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/DoubleFactorizationOneBody/Adjoint",
+          "N": 16961,
+          "b": 1216,
+          "is_adjoint": true,
+          "mult": 2,
+          "qualtran_lam": 128,
+          "qualtran_toff": 261,
+          "implicit_clean_ancillas": 127
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/Adjoint",
+          "N": 395,
+          "b": 31,
+          "is_adjoint": true,
+          "mult": 1,
+          "qualtran_lam": 16,
+          "qualtran_toff": 41,
+          "implicit_clean_ancillas": 15
+        },
+        {
+          "path": "/DoubleFactorizationBlockEncoding/Adjoint",
+          "N": 395,
+          "b": 19,
+          "is_adjoint": true,
+          "mult": 1,
+          "qualtran_lam": 16,
+          "qualtran_toff": 41,
+          "implicit_clean_ancillas": 15
+        }
+      ]
+    }
+  ],
+  "thc_select_benchmark": {
+    "benchmark": "FeMoco_Reiher_THC_M350",
+    "bloq": "SelectTHC",
+    "qualtran_issues": [
+      "#386",
+      "#370"
+    ],
+    "num_mu": 350,
+    "num_spin_orb": 108,
+    "n_orb": 54,
+    "num_bits_theta": 16,
+    "keep_bitsize": 10,
+    "kr1": 1,
+    "kr2": 1,
+    "signature_qubits": 142,
+    "allocated_angle_pg_qubits": 16,
+    "qualtran_reported_qubits": 159,
+    "qualtran_toffoli": 7555,
+    "qualtran_cswap": 226,
+    "qualtran_t_extra": 0,
+    "qualtran_rots": 0,
+    "ctrl_z_toffoli": 1,
+    "thc_rotation_nodes": [
+      {
+        "two_body_only": false,
+        "is_adjoint": false,
+        "mult": 1,
+        "data_bits_declared": 16,
+        "rot_toff": 1512,
+        "qrom_toff": 402,
+        "toffoli": 1914
+      },
+      {
+        "two_body_only": false,
+        "is_adjoint": true,
+        "mult": 1,
+        "data_bits_declared": 16,
+        "rot_toff": 1512,
+        "qrom_toff": 351,
+        "toffoli": 1863
+      },
+      {
+        "two_body_only": true,
+        "is_adjoint": false,
+        "mult": 1,
+        "data_bits_declared": 16,
+        "rot_toff": 1512,
+        "qrom_toff": 348,
+        "toffoli": 1860
+      },
+      {
+        "two_body_only": true,
+        "is_adjoint": true,
+        "mult": 1,
+        "data_bits_declared": 16,
+        "rot_toff": 1512,
+        "qrom_toff": 405,
+        "toffoli": 1917
+      }
+    ]
+  }
+}
