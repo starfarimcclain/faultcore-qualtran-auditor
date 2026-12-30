@@ -3,7 +3,7 @@
 
 Runs in < 3 seconds with either:
   - LIVE unmodified Google Qualtran 0.7.0 (auto-detected if `qualtran` is installed), OR
-  - Bundled exact Qualtran 0.7.0 snapshot (zero-dependency `numpy`-only fallback, or `--offline`).
+  - Bundled exact Qualtran 0.7.0 snapshot (pure Python standard-library fallback, or `--offline`).
 
 Live-audits TWO documented placeholder qubit undercounts in unmodified Qualtran 0.7.0:
   - Catch #1 (DF, Issue #368): `DoubleFactorizationBlockEncoding` placeholder `QROAM` omits
@@ -23,26 +23,44 @@ Attribution:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import random
 import subprocess
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 DEMO_DIR = Path(__file__).resolve().parent
 
 
 # ---------------------------------------------------------------------------
 # 1. Exact 14-Qubit Quantum Statevector Proof of Dense-Encoded SelectCopy QROM
+#    (100% pure Python standard library — zero NumPy or third-party deps)
 # ---------------------------------------------------------------------------
+def _l2_norm(vec: list[complex]) -> float:
+    return math.sqrt(sum(v.real * v.real + v.imag * v.imag for v in vec))
+
+
+def _l2_diff(a: list[complex], b: list[complex]) -> float:
+    total = 0.0
+    for x, y in zip(a, b):
+        dr = x.real - y.real
+        di = x.imag - y.imag
+        total += dr * dr + di * di
+    return math.sqrt(total)
+
+
+def _kron(a: list[complex], b: list[complex]) -> list[complex]:
+    return [x * y for x in a for y in b]
+
+
 class MiniStatevector:
-    def __init__(self, n: int, init_sv: np.ndarray):
+    def __init__(self, n: int, init_sv: list[complex]):
         self.n = n
-        self.sv = init_sv.astype(np.complex128).copy()
+        self.sv = list(init_sv)
         self.toffolis = 0
 
     def _bit(self, q: int) -> int:
@@ -50,49 +68,74 @@ class MiniStatevector:
 
     def h(self, q: int) -> None:
         step = self._bit(q)
-        sv = self.sv.reshape(-1, 2, step)
-        a, b = sv[:, 0, :].copy(), sv[:, 1, :].copy()
         inv = 1.0 / math.sqrt(2.0)
-        sv[:, 0, :], sv[:, 1, :] = (a + b) * inv, (a - b) * inv
+        sv = self.sv
+        two_step = step << 1
+        for base in range(0, 1 << self.n, two_step):
+            for off in range(step):
+                i0 = base + off
+                i1 = i0 + step
+                a, b = sv[i0], sv[i1]
+                sv[i0] = (a + b) * inv
+                sv[i1] = (a - b) * inv
 
     def cnot(self, c: int, t: int) -> None:
         bc, bt = self._bit(c), self._bit(t)
-        idx = np.arange(1 << self.n)
-        i0 = idx[((idx & bc) != 0) & ((idx & bt) == 0)]
-        i1 = i0 | bt
-        self.sv[i0], self.sv[i1] = self.sv[i1].copy(), self.sv[i0].copy()
+        sv = self.sv
+        for idx in range(1 << self.n):
+            if (idx & bc) and not (idx & bt):
+                j = idx | bt
+                sv[idx], sv[j] = sv[j], sv[idx]
 
     def cswap(self, c: int, q1: int, q2: int) -> None:
         self.toffolis += 1
         bc, b1, b2 = self._bit(c), self._bit(q1), self._bit(q2)
-        idx = np.arange(1 << self.n)
-        i01 = idx[((idx & bc) != 0) & ((idx & b1) == 0) & ((idx & b2) != 0)]
-        i10 = (i01 | b1) ^ b2
-        self.sv[i01], self.sv[i10] = self.sv[i10].copy(), self.sv[i01].copy()
+        sv = self.sv
+        for idx in range(1 << self.n):
+            if (idx & bc) and not (idx & b1) and (idx & b2):
+                j = (idx | b1) ^ b2
+                sv[idx], sv[j] = sv[j], sv[idx]
 
     def unary_paulis(self, addr_qs: list[int], val: int, x_qs: list[int], z_qs: list[int], rev: bool = False) -> None:
-        idx = np.arange(1 << self.n)
-        mask = np.ones(1 << self.n, dtype=bool)
-        for pos, q in enumerate(addr_qs):
-            want = (val >> (len(addr_qs) - 1 - pos)) & 1
-            b = self._bit(q)
-            mask &= ((idx & b) != 0) if want else ((idx & b) == 0)
+        if not x_qs and not z_qs:
+            return
+        sv = self.sv
+        k_addr = len(addr_qs)
+        if addr_qs == list(range(k_addr)):
+            shift = self.n - k_addr
+            base = val << shift
+            indices: Any = range(base, base + (1 << shift))
+        else:
+            addr_mask = 0
+            addr_match = 0
+            for pos, q in enumerate(addr_qs):
+                bit = self._bit(q)
+                addr_mask |= bit
+                if (val >> (k_addr - 1 - pos)) & 1:
+                    addr_match |= bit
+            indices = [idx for idx in range(1 << self.n) if (idx & addr_mask) == addr_match]
 
-        def do_z():
+        def do_z() -> None:
             for qz in z_qs:
-                self.sv[mask & ((idx & self._bit(qz)) != 0)] *= -1.0
+                bz = self._bit(qz)
+                for idx in indices:
+                    if idx & bz:
+                        sv[idx] = -sv[idx]
 
-        def do_x():
+        def do_x() -> None:
             for qx in x_qs:
                 bx = self._bit(qx)
-                i0 = idx[mask & ((idx & bx) == 0)]
-                i1 = i0 | bx
-                self.sv[i0], self.sv[i1] = self.sv[i1].copy(), self.sv[i0].copy()
+                for idx in indices:
+                    if not (idx & bx):
+                        j = idx | bx
+                        sv[idx], sv[j] = sv[j], sv[idx]
 
         if not rev:
-            do_z(); do_x()
+            do_z()
+            do_x()
         else:
-            do_x(); do_z()
+            do_x()
+            do_z()
 
 
 def _swap_tree(sim: MiniStatevector, sel_qs: list[int], blocks: list[list[int]], inv: bool = False) -> None:
@@ -117,24 +160,30 @@ def run_statevector_proof() -> dict[str, Any]:
     """Exact 14-qubit statevector verification (N=64, b=4, M_dirty=4):
     Compares Classic Dirty SelectSwap (126 Toffolis) vs. Dense-Encoded Overlapping SelectCopy P=2 (63 Toffolis)
     on BOTH a random complex entangled dirty state AND computational basis |0000>."""
-    rng = np.random.default_rng(20261224)
+    rng = random.Random(20261224)
     N, b, M = 64, 4, 4
     n_addr = 6
     n_tot = n_addr + b + M  # 14 qubits (16,384 amplitudes)
-    table = [int(rng.integers(0, 1 << b)) for _ in range(N)]
+    table = [rng.randrange(0, 1 << b) for _ in range(N)]
 
-    def ideal_sv(init_sv: np.ndarray) -> np.ndarray:
-        out = np.zeros_like(init_sv)
+    def _rand_state(dim: int) -> list[complex]:
+        vec = [complex(rng.gauss(0.0, 1.0), rng.gauss(0.0, 1.0)) for _ in range(dim)]
+        nrm = _l2_norm(vec)
+        return [v / nrm for v in vec]
+
+    def ideal_sv(init_sv: list[complex]) -> list[complex]:
+        out = [0j] * (1 << n_tot)
+        b_mask = (1 << b) - 1
+        m_mask = (1 << M) - 1
+        t_rev_table = [sum((1 << (b - 1 - k)) for k in range(b) if (tval >> k) & 1) for tval in table]
         for idx in range(1 << n_tot):
             x = idx >> (b + M)
-            y = (idx >> M) & ((1 << b) - 1)
-            d = idx & ((1 << M) - 1)
-            tval = table[x]
-            t_rev = sum((1 << (b - 1 - k)) for k in range(b) if (tval >> k) & 1)
-            out[(x << (b + M)) | ((y ^ t_rev) << M) | d] = init_sv[idx]
+            y = (idx >> M) & b_mask
+            d = idx & m_mask
+            out[(x << (b + M)) | ((y ^ t_rev_table[x]) << M) | d] = init_sv[idx]
         return out
 
-    def sim_classic(init_sv: np.ndarray) -> tuple[np.ndarray, int]:
+    def sim_classic(init_sv: list[complex]) -> tuple[list[complex], int]:
         sim = MiniStatevector(n_tot, init_sv)
         addr_qs = list(range(n_addr))
         tgt_qs = list(range(n_addr, n_addr + b))
@@ -147,8 +196,8 @@ def run_statevector_proof() -> dict[str, Any]:
                 sim.cnot(dirty[0][k], tgt_qs[k])
         return sim.sv, sim.toffolis
 
-    def sim_dense_p2(init_sv: np.ndarray) -> tuple[np.ndarray, int]:
-        P, w_p, lam_p = 2, 1, 4
+    def sim_dense_p2(init_sv: list[complex]) -> tuple[list[complex], int]:
+        P, lam_p = 2, 4
         n_lo = 2
         hi_qs, lo_qs = list(range(n_addr - n_lo)), list(range(n_addr - n_lo, n_addr))
         tgt_qs = list(range(n_addr, n_addr + b))
@@ -192,29 +241,29 @@ def run_statevector_proof() -> dict[str, Any]:
         return sim.sv, sim.toffolis
 
     # Case A: Random complex entangled dirty state
-    pa = rng.normal(size=1 << n_addr) + 1j * rng.normal(size=1 << n_addr); pa /= np.linalg.norm(pa)
-    pt = rng.normal(size=1 << b) + 1j * rng.normal(size=1 << b); pt /= np.linalg.norm(pt)
-    pd = rng.normal(size=1 << M) + 1j * rng.normal(size=1 << M); pd /= np.linalg.norm(pd)
-    sv_ent = np.kron(np.kron(pa, pt), pd)
+    pa = _rand_state(1 << n_addr)
+    pt = _rand_state(1 << b)
+    pd = _rand_state(1 << M)
+    sv_ent = _kron(_kron(pa, pt), pd)
     ref_ent = ideal_sv(sv_ent)
     c_sv, c_toff = sim_classic(sv_ent)
     d_sv, d_toff = sim_dense_p2(sv_ent)
 
     # Case B: Computational basis |0000> target & |0000> dirty (superdense coding edge case!)
-    pt0 = np.zeros(1 << b, dtype=np.complex128); pt0[0] = 1.0
-    pd0 = np.zeros(1 << M, dtype=np.complex128); pd0[0] = 1.0
-    sv_zero = np.kron(np.kron(pa, pt0), pd0)
+    pt0 = [0j] * (1 << b); pt0[0] = 1.0 + 0j
+    pd0 = [0j] * (1 << M); pd0[0] = 1.0 + 0j
+    sv_zero = _kron(_kron(pa, pt0), pd0)
     ref_zero = ideal_sv(sv_zero)
     d0_sv, _ = sim_dense_p2(sv_zero)
 
     return {
         "N": N, "b": b, "n_dirty": M, "n_qubits_sim": n_tot,
         "classic_lam": 1, "classic_toff": c_toff,
-        "classic_l2_err": float(np.linalg.norm(c_sv - ref_ent)),
+        "classic_l2_err": _l2_diff(c_sv, ref_ent),
         "dense_P": 2, "dense_lam_p": 4, "dense_toff": d_toff,
         "dense_speedup_vs_classic": round(c_toff / d_toff, 3),
-        "dense_l2_err_entangled_dirty": float(np.linalg.norm(d_sv - ref_ent)),
-        "dense_l2_err_zero_basis_dirty": float(np.linalg.norm(d0_sv - ref_zero)),
+        "dense_l2_err_entangled_dirty": _l2_diff(d_sv, ref_ent),
+        "dense_l2_err_zero_basis_dirty": _l2_diff(d0_sv, ref_zero),
     }
 
 
@@ -466,6 +515,76 @@ def audit_thc_select(thc_raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def compute_qualtran_integrity_sha256(bundle: dict[str, Any]) -> str:
+    """Canonical SHA-256 over primary Qualtran inputs (independent of derived physical/cost fields)."""
+    sv = bundle["statevector_proof"]
+    thc = bundle["thc_select_audit"]
+    payload = {
+        "source": bundle["source"],
+        "statevector_primary": {
+            "N": sv["N"],
+            "b": sv["b"],
+            "n_dirty": sv["n_dirty"],
+            "classic_lam": sv["classic_lam"],
+            "classic_l2_err": sv["classic_l2_err"],
+            "dense_P": sv["dense_P"],
+            "dense_lam_p": sv["dense_lam_p"],
+            "dense_l2_err_entangled_dirty": sv["dense_l2_err_entangled_dirty"],
+            "dense_l2_err_zero_basis_dirty": sv["dense_l2_err_zero_basis_dirty"],
+        },
+        "benchmarks_primary": [
+            {
+                "benchmark": bm["benchmark"],
+                "qualtran_reported_qubits": bm["qualtran_reported_qubits"],
+                "non_qroam_toff_per_step": bm["non_qroam_toff_per_step"],
+                "dirty_borrow_qubits": bm["dirty_borrow_qubits"],
+                "lam_ham_ha": bm["physical_qualtran_true"]["lam_ham_ha"],
+                "eps_qpe_ha": bm["physical_qualtran_true"]["eps_qpe_ha"],
+                "qualtran_ccz_per_step": bm["physical_qualtran_true"]["ccz_per_step"],
+                "dense_ccz_per_step": bm["physical_dense_selectcopy"]["ccz_per_step"],
+                "qroam_nodes": [
+                    {
+                        "path": nd["path"],
+                        "N": nd["N"],
+                        "b": nd["b"],
+                        "is_adjoint": nd["is_adjoint"],
+                        "mult": nd["mult"],
+                        "qualtran_lam": nd["qualtran_lam"],
+                        "qualtran_toff": nd["qualtran_toff"],
+                    }
+                    for nd in bm["qroam_nodes"]
+                ],
+            }
+            for bm in bundle["benchmarks"]
+        ],
+        "thc_primary": {
+            "benchmark": thc["benchmark"],
+            "bloq": thc["bloq"],
+            "qualtran_issues": thc["qualtran_issues"],
+            "num_mu": thc["num_mu"],
+            "num_spin_orb": thc["num_spin_orb"],
+            "num_bits_theta": thc["num_bits_theta"],
+            "keep_bitsize": thc["keep_bitsize"],
+            "kr1": thc["kr1"],
+            "kr2": thc["kr2"],
+            "signature_qubits": thc["signature_qubits"],
+            "allocated_angle_pg_qubits": thc["allocated_angle_pg_qubits"],
+            "qualtran_reported_qubits": thc["qualtran_reported_qubits"],
+            "ctrl_z_toffoli": thc["ctrl_z_toffoli"],
+            "thc_rotation_nodes": [
+                {
+                    "two_body_only": nd["two_body_only"],
+                    "is_adjoint": nd["is_adjoint"],
+                    "mult": nd["mult"],
+                }
+                for nd in thc["thc_rotation_nodes"]
+            ],
+        },
+    }
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
 def main() -> None:
     t0 = time.perf_counter()
     offline = "--offline" in sys.argv[1:]
@@ -556,12 +675,18 @@ def main() -> None:
         "benchmarks": compiled_bms,
         "thc_select_audit": thc_audit,
     }
+    bundle["bundle_integrity_sha256"] = compute_qualtran_integrity_sha256(bundle)
     bundle_path = DEMO_DIR / "audit_bundle.json"
     bundle_path.write_text(json.dumps(bundle, indent=2) + "\n")
 
     # [3/4] & [4/4] Launch completely separate, ZERO-SHARED-CODE verifier subprocess!
     print("\n[3/4] ZERO-SHARED-CODE INDEPENDENT VERIFIER & [4/4] 10-ATTACK TAMPER SUITE")
-    proc = subprocess.run([sys.executable, str(DEMO_DIR / "verifier.py"), str(bundle_path)], check=True)
+    py_flags: list[str] = []
+    if sys.flags.isolated:
+        py_flags.append("-I")
+    if sys.flags.dont_write_bytecode:
+        py_flags.append("-B")
+    proc = subprocess.run([sys.executable, *py_flags, str(DEMO_DIR / "verifier.py"), str(bundle_path)], check=True)
     dt = time.perf_counter() - t0
     print("=" * 84)
     print(f"  DONE in {dt:.2f}s (exit {proc.returncode}) — artifact saved to {bundle_path.name}")
